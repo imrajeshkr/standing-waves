@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Standing wave simulator</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css">
+<style>
+:root{
+  --surface-0:#faf9f5;
+  --surface-1:#f1efe8;
+  --surface-2:#ffffff;
+  --text-primary:#1a1a18;
+  --text-secondary:#55534c;
+  --text-muted:#8a8880;
+  --text-accent:#185fa5;
+  --bg-accent:#e6f1fb;
+  --border: rgba(0,0,0,0.14);
+  --border-strong: rgba(0,0,0,0.28);
+  --border-accent:#378add;
+  --radius:8px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --surface-0:#1c1c1a;
+    --surface-1:#242422;
+    --surface-2:#2c2c2a;
+    --text-primary:#f1efe8;
+    --text-secondary:#b4b2a9;
+    --text-muted:#888780;
+    --text-accent:#85b7eb;
+    --bg-accent:#0c447c;
+    --border: rgba(255,255,255,0.16);
+    --border-strong: rgba(255,255,255,0.30);
+    --border-accent:#378add;
+  }
+}
+*{box-sizing:border-box;}
+body{background:var(--surface-0); color:var(--text-primary); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; margin:0; padding:32px 16px;}
+.wrap{max-width:760px;margin:0 auto;}
+h1{font-size:20px;font-weight:500;margin:0 0 20px;}
+h2,h3{font-weight:500;}
+p{margin:0;}
+label{display:block;}
+button{background:transparent;border:0.5px solid var(--border-strong);border-radius:var(--radius);padding:8px 14px;font-size:14px;color:var(--text-primary);cursor:pointer;font-family:inherit;}
+button:hover{background:var(--surface-1);}
+button:active{transform:scale(0.98);}
+input[type=range]{accent-color:var(--text-accent);height:4px;width:100%;}
+input[type=number],select{height:36px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--surface-2);color:var(--text-primary);padding:0 10px;font-size:14px;font-family:inherit;}
+input[type=checkbox]{accent-color:var(--text-accent);width:16px;height:16px;}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Standing wave simulator</h1>
+<div>
+<h2 class="sr-only">Interactive explainer showing how standing waves on a string form from reflection, and how node spacing depends on tension, mass per unit length, and distance from the reflection point. Each control has a slider plus a typeable number field, and the animation can be paused, reset and replayed, played in slow motion, or jumped to any instant.</h2>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-bottom:1.25rem;">
+  <div>
+    <label style="font-size:13px;color:var(--text-secondary);">Tension T (N)</label>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <input type="range" id="t" min="1" max="50" step="1" value="10" style="flex:1;">
+      <input type="number" id="tNum" value="10" step="any" style="width:64px;">
+    </div>
+  </div>
+  <div>
+    <label style="font-size:13px;color:var(--text-secondary);">Mass per length μ (g/m)</label>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <input type="range" id="mu" min="1" max="20" step="1" value="4" style="flex:1;">
+      <input type="number" id="muNum" value="4" step="any" style="width:64px;">
+    </div>
+  </div>
+  <div>
+    <label style="font-size:13px;color:var(--text-secondary);">Drive frequency f (Hz)</label>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <input type="range" id="f" min="0.5" max="20" step="0.5" value="3" style="flex:1;">
+      <input type="number" id="fNum" value="3" step="any" style="width:64px;">
+    </div>
+  </div>
+  <div>
+    <label style="font-size:13px;color:var(--text-secondary);">String length L (m)</label>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <input type="range" id="l" min="0.5" max="3" step="0.1" value="1.5" style="flex:1;">
+      <input type="number" id="lNum" value="1.5" step="any" style="width:64px;">
+    </div>
+  </div>
+</div>
+
+<div style="display:flex;align-items:center;gap:16px;margin-bottom:1rem;flex-wrap:wrap;">
+  <div>
+    <label style="font-size:13px;color:var(--text-secondary);margin-right:8px;">Reflection point (right end) is a</label>
+    <select id="boundary" style="width:auto;display:inline-block;">
+      <option value="fixed">fixed end (wall)</option>
+      <option value="free">free end (ring on rod)</option>
+    </select>
+  </div>
+  <button id="playBtn" onclick="togglePlay()" style="display:inline-flex;align-items:center;gap:6px;">
+    <i class="ti ti-player-pause" id="playIcon" style="font-size:16px;" aria-hidden="true"></i>
+    <span id="playLabel">Pause</span>
+  </button>
+  <button onclick="resetAnim()" style="display:inline-flex;align-items:center;gap:6px;">
+    <i class="ti ti-refresh" style="font-size:16px;" aria-hidden="true"></i>
+    Reset and replay
+  </button>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-bottom:1.25rem;">
+  <div>
+    <label style="font-size:13px;color:var(--text-secondary);">Playback speed <span id="speedOut" style="color:var(--text-primary);font-weight:500;">1</span>× <span style="color:var(--text-muted);">(visual only, real f unchanged)</span></label>
+    <input type="range" id="speed" min="0.1" max="3" step="0.1" value="1" style="width:100%;">
+  </div>
+  <div>
+    <label style="font-size:13px;color:var(--text-secondary);">Jump to time (s), now t = <span id="curT">0.00</span> s</label>
+    <div style="display:flex;align-items:center;gap:8px;">
+      <input type="number" id="jumpT" value="0" step="0.1" min="0" style="flex:1;">
+      <button onclick="goToTime()">Go</button>
+    </div>
+  </div>
+</div>
+
+<div style="display:flex;gap:20px;margin-bottom:1.25rem;flex-wrap:wrap;">
+  <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary);">
+    <input type="checkbox" id="showI" checked>
+    <span style="width:14px;height:3px;background:#1D9E75;display:inline-block;"></span>
+    Incident wave
+  </label>
+  <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary);">
+    <input type="checkbox" id="showR" checked>
+    <span style="width:14px;height:3px;background:#D85A30;display:inline-block;"></span>
+    Reflected wave
+  </label>
+  <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary);">
+    <input type="checkbox" id="showT" checked>
+    <span style="width:14px;height:3px;background:#534AB7;display:inline-block;"></span>
+    Resultant (standing wave)
+  </label>
+</div>
+
+<p id="phaseLabel" style="font-size:13px;color:var(--text-secondary);margin:0 0 8px;">Steady state: both waves present.</p>
+
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:8px;">
+  <div style="background:var(--surface-1);border-radius:var(--radius);padding:1rem;">
+    <p style="font-size:13px;color:var(--text-secondary);margin:0 0 4px;">Wave speed v</p>
+    <p style="font-size:22px;font-weight:500;margin:0;" id="vOut">-</p>
+  </div>
+  <div style="background:var(--surface-1);border-radius:var(--radius);padding:1rem;">
+    <p style="font-size:13px;color:var(--text-secondary);margin:0 0 4px;">Wavelength λ</p>
+    <p style="font-size:22px;font-weight:500;margin:0;" id="lamOut">-</p>
+  </div>
+  <div style="background:var(--surface-1);border-radius:var(--radius);padding:1rem;">
+    <p style="font-size:13px;color:var(--text-secondary);margin:0 0 4px;">Node spacing λ/2</p>
+    <p style="font-size:22px;font-weight:500;margin:0;" id="spOut">-</p>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:1.25rem;">
+  <div style="background:var(--surface-1);border-radius:var(--radius);padding:1rem;">
+    <p style="font-size:13px;color:var(--text-secondary);margin:0 0 4px;">Next full cancellation (flat string)</p>
+    <p style="font-size:18px;font-weight:500;margin:0;" id="cancelOut">-</p>
+  </div>
+  <div style="background:var(--surface-1);border-radius:var(--radius);padding:1rem;">
+    <p style="font-size:13px;color:var(--text-secondary);margin:0 0 4px;">Next full reinforcement (max swing)</p>
+    <p style="font-size:18px;font-weight:500;margin:0;" id="reinforceOut">-</p>
+  </div>
+</div>
+
+<div style="position:relative;height:220px;background:var(--surface-1);border-radius:var(--radius);margin-bottom:1.25rem;overflow:hidden;">
+  <canvas id="cv" style="width:100%;height:100%;display:block;"></canvas>
+</div>
+
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:0.5rem;">
+  <button onclick="openModal('speed')">v = √(T/μ) <i class="ti ti-info-circle" style="font-size:14px;margin-left:4px;" aria-hidden="true"></i></button>
+  <button onclick="openModal('wavelength')">λ = v/f <i class="ti ti-info-circle" style="font-size:14px;margin-left:4px;" aria-hidden="true"></i></button>
+  <button onclick="openModal('standing')">standing wave from reflection <i class="ti ti-info-circle" style="font-size:14px;margin-left:4px;" aria-hidden="true"></i></button>
+  <button onclick="openModal('timing')">when does it cancel or reinforce? <i class="ti ti-info-circle" style="font-size:14px;margin-left:4px;" aria-hidden="true"></i></button>
+</div>
+
+<div id="modalRoot" style="display:none;min-height:420px;background:rgba(0,0,0,0.45);align-items:center;justify-content:center;border-radius:12px;padding:2rem 0;margin:1rem 0;">
+  <div style="background:var(--surface-2);border-radius:12px;border:0.5px solid var(--border);padding:1.25rem 1.5rem;max-width:520px;width:88%;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <h3 id="modalTitle" style="margin:0;"></h3>
+      <button onclick="closeModal()" aria-label="Close derivation" style="width:32px;height:32px;padding:0;">×</button>
+    </div>
+    <div id="modalBody" style="font-size:14px;color:var(--text-secondary);line-height:1.7;"></div>
+  </div>
+</div>
+</div>
+</div>
+
+<script>
+const derivations = {
+  speed: {
+    title: 'Wave speed v = √(T/μ)',
+    body: "Take a tiny string element of length dx and mass dm = μ·dx. Tension T pulls on each end, tangent to the curve. For small displacement y(x,t), the transverse component of tension at each end is roughly T·(∂y/∂x). The net transverse force on the element is the difference of that slope across dx, i.e. T·(∂²y/∂x²)·dx.<br><br>Newton's second law on the element: μ·dx·(∂²y/∂t²) = T·(∂²y/∂x²)·dx.<br><br>Cancelling dx gives the wave equation ∂²y/∂t² = (T/μ)·∂²y/∂x², which matches the standard form ∂²y/∂t² = v²·∂²y/∂x². So v² = T/μ, meaning v = √(T/μ).<br><br>Logic: more tension stiffens restoring force → faster wave. More mass per length → more inertia to accelerate → slower wave."
+  },
+  wavelength: {
+    title: 'λ = v/f',
+    body: "A wave point completes one full cycle (one wavelength of travel) in one period, T_period = 1/f. Speed is distance over time, so v = λ / T_period = λ·f.<br><br>Rearranging: λ = v/f.<br><br>Since v = √(T/μ), this becomes λ = √(T/μ) / f. For a fixed drive frequency, raising tension or lowering μ stretches the wavelength — that's why the sliders above for T and μ move the wavelength readout even though f doesn't change."
+  },
+  standing: {
+    title: 'Standing wave = incident + reflected',
+    body: "Write distance from the reflection point as d = L − x. The incident wave travels toward the reflection point: y_i(d,t) = A·sin(kd + ωt). At a fixed end the string can't move there, so the reflected wave must arrive with opposite sign — a π phase flip. At a free end there's no such constraint, so the reflected wave keeps the same sign.<br><br>Adding incident and reflected waves (same k = 2π/λ, same ω = 2πf) gives, in terms of distance d measured back from the reflection point:<br>fixed end: y(d,t) = 2A·sin(kd)·cos(ωt) — zero (a node) at d = 0, λ/2, λ, ...<br>free end: y(d,t) = 2A·cos(kd)·sin(ωt) — maximum (an antinode) at d = 0, nodes at d = λ/4, 3λ/4, ...<br><br>Hit reset and replay to watch it build: the incident wave (green) reaches the wall first, then the reflected wave (coral) is generated there and travels back. Only where both overlap does the resultant (purple) settle into the fixed standing pattern with real nodes."
+  },
+  timing: {
+    title: 'When does it fully cancel or reinforce?',
+    body: "The resultant splits into a frozen shape times a ticking factor: 2A·sin(kd)·cos(ωt) for a fixed end, or 2A·cos(kd)·sin(ωt) for a free end. The shape sin(kd) or cos(kd) never moves in x — that's fixed by k = 2π/λ, which comes from T, μ, and f through λ = √(T/μ)/f. Only the cos(ωt) or sin(ωt) factor changes with time, and it depends on f alone.<br><br>Full cancellation — the whole string momentarily straight, y = 0 everywhere — happens when that time factor is exactly 0:<br>fixed end: t = (2n+1)/(4f)<br>free end: t = n/(2f)<br><br>Full reinforcement — every antinode simultaneously at its largest swing — happens when the time factor is exactly ±1:<br>fixed end: t = n/(2f)<br>free end: t = (2n+1)/(4f)<br><br>Logic: both events repeat every half period, 1/(2f), and depend only on the drive frequency. Tension and mass per length decide where the nodes sit, never when the pattern cancels or reinforces. Use the jump-to-time field to land on either instant exactly."
+  }
+};
+function openModal(key){
+  const d = derivations[key];
+  document.getElementById('modalTitle').textContent = d.title;
+  document.getElementById('modalBody').innerHTML = d.body;
+  document.getElementById('modalRoot').style.display = 'flex';
+}
+function closeModal(){
+  document.getElementById('modalRoot').style.display = 'none';
+}
+
+const bEl=document.getElementById('boundary');
+const showIEl=document.getElementById('showI'), showREl=document.getElementById('showR'), showTEl=document.getElementById('showT');
+const phaseLabelEl=document.getElementById('phaseLabel');
+const speedEl=document.getElementById('speed'), speedOutEl=document.getElementById('speedOut');
+const cv=document.getElementById('cv');
+let v=0, lam=0, k=0, w=0, L=1.5, boundary='fixed';
+let paused=false;
+let playSpeed=1;
+
+speedEl.addEventListener('input', ()=>{ playSpeed=Number(speedEl.value); speedOutEl.textContent=playSpeed.toFixed(1); });
+
+function togglePlay(){
+  paused=!paused;
+  document.getElementById('playIcon').className = paused ? 'ti ti-player-play' : 'ti ti-player-pause';
+  document.getElementById('playLabel').textContent = paused ? 'Play' : 'Pause';
+}
+
+const D0=1.6, D1=1.6;
+let animPhase=2, phaseElapsed=0;
+function resetAnim(){
+  animPhase=0; phaseElapsed=0; elapsed=0;
+  paused=false;
+  document.getElementById('playIcon').className='ti ti-player-pause';
+  document.getElementById('playLabel').textContent='Pause';
+}
+function goToTime(){
+  const val = Math.max(0, Number(document.getElementById('jumpT').value)||0);
+  elapsed = val;
+  if(val<D0){ animPhase=0; phaseElapsed=val; }
+  else if(val<D0+D1){ animPhase=1; phaseElapsed=val-D0; }
+  else { animPhase=2; phaseElapsed=0; }
+  paused=true;
+  document.getElementById('playIcon').className='ti ti-player-play';
+  document.getElementById('playLabel').textContent='Play';
+}
+
+function fmt(n,d){ return Number(n).toFixed(d); }
+
+function linkPair(rangeId, numId){
+  const r = document.getElementById(rangeId), n = document.getElementById(numId);
+  r.addEventListener('input', ()=>{ n.value = r.value; recompute(); });
+  n.addEventListener('input', ()=>{
+    const val = Number(n.value);
+    if(!isNaN(val) && n.value!==''){
+      const clamped = Math.min(Math.max(val, Number(r.min)), Number(r.max));
+      r.value = clamped;
+      recompute();
+    }
+  });
+}
+linkPair('t','tNum');
+linkPair('mu','muNum');
+linkPair('f','fNum');
+linkPair('l','lNum');
+bEl.addEventListener('input', recompute);
+
+function readNum(numId){
+  const v = Number(document.getElementById(numId).value);
+  return isNaN(v) ? 0 : v;
+}
+
+function recompute(){
+  const T = readNum('tNum');
+  const mu = readNum('muNum')/1000;
+  const f = readNum('fNum');
+  L = readNum('lNum');
+  boundary = bEl.value;
+  v = (mu>0) ? Math.sqrt(Math.abs(T)/mu) : 0;
+  lam = (f>0) ? v/f : 0;
+  k = (lam>0) ? 2*Math.PI/lam : 0;
+  w = 2*Math.PI*f;
+  document.getElementById('vOut').textContent = fmt(v,1)+' m/s';
+  document.getElementById('lamOut').textContent = fmt(lam,3)+' m';
+  document.getElementById('spOut').textContent = fmt(lam/2,3)+' m';
+}
+recompute();
+
+function resize(){
+  const rect = cv.parentElement.getBoundingClientRect();
+  cv.width = rect.width; cv.height = rect.height;
+}
+resize();
+window.addEventListener('resize',resize);
+
+function tracePath(ctx, fn, N, W, x0, x1){
+  ctx.beginPath();
+  let started=false;
+  for(let i=0;i<=N;i++){
+    const xv = i/N*L;
+    if(xv<x0-1e-9 || xv>x1+1e-9){ started=false; continue; }
+    const px = i/N*W;
+    const py = fn(xv);
+    if(!started){ ctx.moveTo(px,py); started=true; } else ctx.lineTo(px,py);
+  }
+  ctx.stroke();
+}
+function drawArrow(ctx, px, py, dir, color){
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.font = '600 16px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(dir>0 ? '▶' : '◀', px, py);
+  ctx.restore();
+}
+function nextOccurrence(nowT, period, offset){
+  if(period<=0 || !isFinite(period)) return NaN;
+  let n = Math.ceil((nowT-offset)/period - 1e-9);
+  let tc = offset + n*period;
+  if(tc < nowT - 1e-9) tc += period;
+  return tc;
+}
+
+let elapsed = 0;
+let lastTs = null;
+function draw(ts){
+  if(lastTs===null) lastTs=ts;
+  const rawDt = (ts-lastTs)/1000;
+  lastTs = ts;
+  const dt = rawDt*playSpeed;
+  if(!paused){
+    elapsed += dt;
+    if(animPhase<2) phaseElapsed += dt;
+  }
+  if(animPhase===0 && phaseElapsed>=D0){ animPhase=1; phaseElapsed=0; }
+  else if(animPhase===1 && phaseElapsed>=D1){ animPhase=2; phaseElapsed=0; }
+
+  if(animPhase===0) phaseLabelEl.textContent = 'Incident wave travels toward the reflection point.';
+  else if(animPhase===1) phaseLabelEl.textContent = 'Reflected wave forms at the boundary and travels back.';
+  else phaseLabelEl.textContent = 'Steady state: both waves overlap everywhere.';
+
+  document.getElementById('curT').textContent = elapsed.toFixed(2);
+
+  const f = readNum('fNum');
+  if(f>0){
+    const half = 1/(2*f), quarter = 1/(4*f);
+    const cancelOffset = boundary==='fixed' ? quarter : 0;
+    const reinforceOffset = boundary==='fixed' ? 0 : quarter;
+    document.getElementById('cancelOut').textContent = fmt(nextOccurrence(elapsed, half, cancelOffset),3)+' s';
+    document.getElementById('reinforceOut').textContent = fmt(nextOccurrence(elapsed, half, reinforceOffset),3)+' s';
+  }
+
+  const incidentFrac = animPhase===0 ? Math.min(phaseElapsed/D0,1) : 1;
+  const reflectedFrac = animPhase===0 ? 0 : (animPhase===1 ? Math.min(phaseElapsed/D1,1) : 1);
+  const frontX = incidentFrac*L;
+  const reflFrontX = L - reflectedFrac*L;
+
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height, midY = H/2, amp = H*0.28;
+  ctx.clearRect(0,0,W,H);
+  if(L>0 && lam>0){
+    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const s = boundary==='fixed' ? 1 : -1;
+    const yInc = (x)=> Math.sin(k*(L-x)+w*elapsed);
+    const yRef = (x)=> s*Math.sin(k*(L-x)-w*elapsed);
+    const yTot = (x)=> (x<=frontX? yInc(x):0) + (x>=reflFrontX? yRef(x):0);
+
+    ctx.strokeStyle = isDark ? '#5F5E5A' : '#B4B2A9';
+    ctx.setLineDash([3,3]); ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(0,midY); ctx.lineTo(W,midY); ctx.stroke();
+    ctx.setLineDash([]);
+
+    const N = 300;
+    if(showIEl.checked && frontX>0){
+      ctx.strokeStyle = isDark ? '#5DCAA5' : '#0F6E56';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5,3]);
+      tracePath(ctx, x=>midY-yInc(x)*amp*0.4, N, W, 0, frontX);
+      ctx.setLineDash([]);
+    }
+    if(showREl.checked && reflFrontX<L){
+      ctx.strokeStyle = isDark ? '#F0997B' : '#993C1D';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5,3]);
+      tracePath(ctx, x=>midY-yRef(x)*amp*0.4, N, W, reflFrontX, L);
+      ctx.setLineDash([]);
+    }
+    if(showTEl.checked){
+      ctx.strokeStyle = isDark ? '#AFA9EC' : '#534AB7';
+      ctx.lineWidth = 2.5;
+      tracePath(ctx, x=>midY-yTot(x)*amp*0.4, N, W, 0, L);
+      if(animPhase===2){
+        const nodes = [];
+        if(boundary==='fixed'){
+          for(let n=0;;n++){ const d=n*(lam/2); if(d>L) break; nodes.push(d); }
+        } else {
+          for(let n=1;;n++){ const d=(2*n-1)*(lam/4); if(d>L) break; nodes.push(d); }
+        }
+        ctx.fillStyle = isDark ? '#F09995' : '#D85A30';
+        nodes.forEach(d=>{
+          const x = L-d;
+          const px = x/L*W;
+          ctx.beginPath(); ctx.arc(px, midY, 4, 0, Math.PI*2); ctx.fill();
+        });
+      }
+    }
+    if(animPhase===0 && showIEl.checked && frontX<L){
+      drawArrow(ctx, frontX/L*W, 18, 1, isDark ? '#5DCAA5' : '#0F6E56');
+    }
+    if(animPhase===1 && showREl.checked && reflFrontX>0){
+      drawArrow(ctx, reflFrontX/L*W, 18, -1, isDark ? '#F0997B' : '#993C1D');
+    }
+    ctx.fillStyle = isDark ? '#B4B2A9' : '#5F5E5A';
+    ctx.fillRect(W-4,midY-24,4,48);
+  }
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
